@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova AI Chat</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the scrollbar and chat window */
+        #chat-history {
+            height: calc(100vh - 180px); /* Calculate height based on viewport minus header/footer */
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+
+        /* Webkit-based browsers (Chrome, Safari) */
+        #chat-history::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        #chat-history::-webkit-scrollbar-thumb {
+            background-color: #4f46e5; /* Indigo */
+            border-radius: 10px;
+        }
+
+        #chat-history::-webkit-scrollbar-track {
+            background-color: #1f2937; /* Dark gray */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 flex flex-col h-screen font-sans antialiased">
+
+    <!-- Header (Mimicking the sidebar/header from the image) -->
+    <header class="p-4 border-b border-gray-700 shadow-lg flex items-center bg-gray-800 fixed top-0 left-0 right-0 z-10">
+        <div class="flex items-center space-x-3">
+            <!-- Menu Icon (for aesthetic resemblance) -->
+            <svg class="w-6 h-6 text-indigo-400 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            <h1 class="text-2xl font-semibold text-indigo-300">Nova</h1>
+        </div>
+        <!-- Placeholder for 'Upgrade' / other status (for aesthetic resemblance) -->
+        <div class="ml-auto flex items-center space-x-4">
+            <span class="text-sm px-3 py-1 bg-indigo-500 rounded-full text-white font-medium">Nova AI 2025</span>
+        </div>
+    </header>
+
+    <!-- Main Chat History Area -->
+    <main id="chat-history" class="flex-grow pt-20 pb-4 px-4 sm:px-12 md:px-24 lg:px-64 xl:px-80">
+        <div class="space-y-6">
+            <!-- Initial welcome message from Nova -->
+            <div class="flex justify-start">
+                <div class="bg-indigo-700 text-white p-4 rounded-xl rounded-tl-none max-w-2xl shadow-md">
+                    <div class="font-bold text-indigo-200 mb-1">Nova</div>
+                    Hello! I'm Nova, an AI assistant ready to help you with your questions. What would you like to know today?
+                </div>
+            </div>
+            <!-- Chat messages will be dynamically added here -->
+        </div>
+    </main>
+
+    <!-- Input Area (Fixed at the bottom, mimicking the image) -->
+    <div class="sticky bottom-0 bg-gray-900 p-4 border-t border-gray-700 z-10">
+        <div class="mx-auto px-4 sm:px-12 md:px-24 lg:px-64 xl:px-80">
+            <div class="relative flex items-center bg-gray-800 rounded-xl shadow-2xl p-2">
+                <textarea id="user-input" rows="1" placeholder="Ask Nova any question..." class="flex-grow bg-transparent resize-none outline-none border-none text-gray-100 placeholder-gray-400 p-2 overflow-hidden focus:ring-0 max-h-40"></textarea>
+                
+                <!-- Loading Indicator -->
+                <div id="loading-indicator" class="hidden w-5 h-5 border-2 border-t-2 border-indigo-500 border-gray-900 rounded-full animate-spin mr-3"></div>
+
+                <!-- Send Button -->
+                <button id="send-button" class="flex-shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white p-2 rounded-full transition duration-150 ease-in-out disabled:bg-indigo-800" onclick="sendMessage()">
+                    <svg class="w-6 h-6 transform -rotate-45" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration (using the key provided by the user)
+        const API_KEY = "AIzaSyBYJiXWKYp7chOflhb_sOHNgB9sxzxkjhE";
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025"; 
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+        
+        // DOM Elements
+        const chatHistory = document.querySelector('#chat-history div');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const loadingIndicator = document.getElementById('loading-indicator');
+
+        // State
+        let chatContext = []; // Stores the ongoing conversation history for multi-turn chat
+
+        /**
+         * Helper function to display a message in the chat window.
+         * @param {string} text - The message content.
+         * @param {string} role - 'user' or 'nova'.
+         */
+        function displayMessage(text, role) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+
+            const bubble = document.createElement('div');
+            bubble.className = `p-4 rounded-xl max-w-2xl shadow-md`;
+            
+            if (role === 'user') {
+                bubble.className += ' bg-gray-700 text-gray-100 rounded-br-none';
+            } else {
+                bubble.className += ' bg-indigo-700 text-white rounded-tl-none';
+                // Add Nova's name prefix
+                const name = document.createElement('div');
+                name.className = 'font-bold text-indigo-200 mb-1';
+                name.textContent = 'Nova';
+                bubble.appendChild(name);
+            }
+            
+            // Format text (convert newlines to <br> for HTML display)
+            const formattedText = text.replace(/\n/g, '<br>');
+            bubble.innerHTML += formattedText;
+
+            messageWrapper.appendChild(bubble);
+            chatHistory.appendChild(messageWrapper);
+            
+            // Scroll to the bottom
+            document.getElementById('chat-history').scrollTop = document.getElementById('chat-history').scrollHeight;
+        }
+
+        /**
+         * Core function to handle sending a message and calling the Gemini API.
+         * Includes exponential backoff for retries.
+         */
+        async function sendMessage() {
+            const prompt = userInput.value.trim();
+            if (!prompt) return;
+
+            // 1. Display User Message and Clear Input
+            displayMessage(prompt, 'user');
+            userInput.value = '';
+            
+            // 2. Disable Input and Show Loading
+            sendButton.disabled = true;
+            loadingIndicator.classList.remove('hidden');
+
+            // 3. Add user prompt to context
+            chatContext.push({ role: "user", parts: [{ text: prompt }] });
+
+            // Updated payload to include System Instruction and Google Search tool
+            const payload = {
+                contents: chatContext,
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: "You are Nova, an ultra-modern AI assistant operating in 2025. Be concise, helpful, and use your grounding tools to provide the most current information available." }]
+                },
+            };
+
+            const maxRetries = 3;
+            let responseText = "Sorry, I couldn't connect to Nova. Please try again later.";
+            let success = false;
+
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        const candidate = result.candidates?.[0];
+
+                        if (candidate && candidate.content?.parts?.[0]?.text) {
+                            responseText = candidate.content.parts[0].text;
+                            success = true;
+                        } else {
+                            // Handle cases where the API call succeeded but returned no text
+                            responseText = "I received your request, but the model did not generate a response. Please rephrase your question.";
+                        }
+                        break; // Exit loop on success
+                    } else if (response.status === 429 && attempt < maxRetries - 1) {
+                        // Handle Rate Limit (429) with exponential backoff
+                        const delay = Math.pow(2, attempt) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    } else {
+                        // Handle other HTTP errors
+                        responseText = `Nova encountered an HTTP error (${response.status}).`;
+                        break;
+                    }
+
+                } catch (error) {
+                    // Handle network errors
+                    if (attempt < maxRetries - 1) {
+                        const delay = Math.pow(2, attempt) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue;
+                    }
+                    console.error("Fetch error:", error);
+                    responseText = "A network error occurred. Please check your connection.";
+                    break;
+                }
+            }
+            
+            // 4. Update Chat History with Nova's Response
+            displayMessage(responseText, 'nova');
+            
+            // 5. Add Nova's response to context for multi-turn conversation
+            if (success) {
+                chatContext.push({ role: "model", parts: [{ text: responseText }] });
+            } else {
+                // If it failed, remove the user's last prompt from history to prevent bad context
+                chatContext.pop();
+            }
+
+            // 6. Re-enable Input and Hide Loading
+            sendButton.disabled = false;
+            loadingIndicator.classList.add('hidden');
+            userInput.focus();
+        }
+
+        // Event listener for Enter key in the textarea
+        userInput.addEventListener('keydown', (e) => {
+            // Check if Enter is pressed without Shift (to allow Shift+Enter for new lines)
+            if (e.key === 'Enter' && !e.shiftKey && !sendButton.disabled) {
+                e.preventDefault(); // Prevents adding a newline in the textarea
+                sendMessage();
+            }
+        });
+        
+        // Adjust textarea height dynamically based on content (up to max-height)
+        userInput.addEventListener('input', () => {
+            userInput.style.height = 'auto';
+            userInput.style.height = userInput.scrollHeight + 'px';
+        });
+
+    </script>
+</body>
+</html>
